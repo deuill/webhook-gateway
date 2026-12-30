@@ -102,7 +102,7 @@ func decodeStreamErr(start xml.StartElement, r xml.TokenReader) error {
 	return e
 }
 
-func negotiateFeatures(ctx context.Context, s *Session, first, ws bool, features []StreamFeature) (mask SessionState, rw io.ReadWriter, err error) {
+func negotiateFeatures(ctx context.Context, s *Session, ws bool, features []StreamFeature) (mask SessionState, rw io.ReadWriter, err error) {
 	server := (s.state & Received) == Received
 
 	// If we're the server, write the initial stream features.
@@ -144,11 +144,10 @@ func negotiateFeatures(ctx context.Context, s *Session, first, ws bool, features
 
 		startTLS, doStartTLS = containsStartTLS(features)
 		_, advertisedStartTLS := list.cache[ns.StartTLS]
-		// If this is the first features list and StartTLS isn't advertised (but
-		// is in the features list to be negotiated) and we're not already on a
-		// secure connection, try it anyways to prevent downgrade attacks per RFC
-		// 7590.
-		doStartTLS = first && !advertisedStartTLS && s.State()&Secure != Secure && doStartTLS
+		// If StartTLS isn't advertised (but is in the features list to
+		// be negotiated) and we're not already on a secure connection,
+		// try it anyways to prevent downgrade attacks per RFC 7590.
+		doStartTLS = !advertisedStartTLS && s.State()&Secure != Secure && doStartTLS
 
 		switch {
 		case doStartTLS:
@@ -266,9 +265,10 @@ func negotiateFeatures(ctx context.Context, s *Session, first, ws bool, features
 
 		mask, rw, err = data.feature.Negotiate(ctx, s, s.features[data.feature.Name.Space])
 		s.in.d = oldDecoder
-		if err == nil {
-			s.state |= mask
+		if err != nil {
+			return mask, rw, err
 		}
+		s.state |= mask
 		s.negotiated[data.feature.Name.Space] = struct{}{}
 
 		// If we negotiated a required feature or a stream restart is required
@@ -280,7 +280,7 @@ func negotiateFeatures(ctx context.Context, s *Session, first, ws bool, features
 
 	// If the list contains no required features and a stream restart is not
 	// required,  negotiation is complete.
-	if !list.req {
+	if !list.req && rw == nil {
 		mask |= Ready
 	}
 

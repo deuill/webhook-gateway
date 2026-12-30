@@ -2,6 +2,69 @@
 
 All notable changes to this project will be documented in this file.
 
+## v0.24.0 — 2026-12-30
+
+### Security
+
+- xmpp: fix STARTTLS downgrade prevention with TeeIn/Out set
+
+### Breaking
+
+- pubsub: Delete and DeleteIQ were renamed to Remove and RemoveIQ respectively
+- disco: HandleWithURI has been removed, use Handle with the corresponding
+  Options instead
+
+### Fixed
+
+- disco: handling with an application URI specified not working properly on
+  subsequent info requests
+- xmpp: stream restart not being performed properly in some cases during
+  feature negotiation
+- xmpp: fix requesting a specific resourcepart in the bind payload
+- caps: advertise the caps feature properly in disco responses
+- bookmarks: don't return an error if the node doesn't exist, this is expected
+  behavior
+- bookmarks: report an error on invalid bookmark JIDs
+
+### Added
+
+- roster: support the 'ask' and 'approved' attributes
+- disco: the CollectInfo function
+- pubsub: facilities for handling incoming event notifications
+- pubsub: helpers to delete nodes
+
+## v0.23.0 — 2026-05-04
+
+### Security
+
+- roster: ignore roster pushes from unauthorized entities
+- carbons: ignore spoofed messages
+
+### Breaking
+
+- styling: individual tokens no longer contains their own Style, use Decoder's
+  `Style()` method instead
+
+### Fixed
+
+- muc: fix a race condition that could cause the loss of the nickname when
+  joining a channel as well as a bug where subsequent join requests would always
+  block forever (or until the provided timeout).
+- muc: fix a deadlock that could occur when leaving a channel.
+
+### Added
+
+- bin: package for sending and retrieving small snippets of binary data using
+  content identifier URLs
+- dial: respect "service not supported" SRV records and do not attempt to dial
+  fallback records if the server has indicated that they do not support a
+  specific service.
+- disco: implement HandleWithURI
+
+### Changed
+
+- dial: prioritize SRV-defined endpoints and non-TLS fallbacks
+
 
 ## v0.22.0 — 2024-09-23
 
@@ -108,6 +171,7 @@ All notable changes to this project will be documented in this file.
 
 
 ## v0.21.2 — 2022-04-07
+
 
 ### Added
 

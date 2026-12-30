@@ -624,10 +624,29 @@ func handleInputStream(s *Session, handler Handler) (err error) {
 	if err := handler.HandleXMPP(rw, &start); err != nil {
 		return err
 	}
+	// Ignore ErrOutputStreamClosed here as returning it would stop the
+	// processing of the input stream. This should be safe as the output
+	// stream could only have been closed before HandleXMPP attempted to
+	// use the deferWriter because both operations are guarded by the s.out
+	// lock and it is thus not possible for instance for any new tokens
+	// having been encoded.
+	if err := w.Close(); errors.Is(err, ErrOutputStreamClosed) {
+		goto out
+	} else if err != nil {
+		return err
+	}
 
-	iqNeedsResp := typ == string(stanza.GetIQ) || typ == string(stanza.SetIQ)
 	// If the user did not write a response to an IQ, send a default one.
-	if iqOk && iqNeedsResp && !rw.wroteResp {
+	if iqNeedsResp := typ == string(stanza.GetIQ) || typ == string(stanza.SetIQ); iqOk && iqNeedsResp && !rw.wroteResp {
+		// Don't reuse the deferWriter because it would recursively
+		// take the stateMutex lock which could result in a deadlock.
+		s.out.Lock()
+		defer s.out.Unlock()
+		s.stateMutex.RLock()
+		defer s.stateMutex.RUnlock()
+		if s.state&OutputStreamClosed == OutputStreamClosed {
+			goto out
+		}
 		_, fromAttr := attr.Get(start.Attr, "from")
 		var to jid.JID
 		if fromAttr != "" {
@@ -636,7 +655,7 @@ func handleInputStream(s *Session, handler Handler) (err error) {
 				return err
 			}
 		}
-		_, err := xmlstream.Copy(w, stanza.IQ{
+		_, err := xmlstream.Copy(s.out.e, stanza.IQ{
 			ID:   id,
 			Type: stanza.ErrorIQ,
 			To:   to,
@@ -647,12 +666,12 @@ func handleInputStream(s *Session, handler Handler) (err error) {
 		if err != nil {
 			return err
 		}
+		if err := s.out.e.Flush(); err != nil {
+			return err
+		}
 	}
 
-	if err := w.Flush(); err != nil {
-		return err
-	}
-
+out:
 	// Advance to the end of the current element before attempting to read the
 	// next.
 	_, err = xmlstream.Copy(discard, rw)
